@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>局部编辑 · Image Agent</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <nav class="navbar">
+    <a href="/" class="navbar-brand">🖼 Image Agent</a>
+    <span class="navbar-sub">✏️ 局部编辑</span>
+  </nav>
+  <div class="split-layout">
+    <div class="split-left">
+      <div class="field">
+        <label>原图来源</label>
+        <select id="srcType" onchange="toggleSrc()">
+          <option value="upload">上传本地图片</option>
+          <option value="url">图片 URL</option>
+        </select>
+      </div>
+      <div class="field" id="uploadField">
+        <div class="upload-area" onclick="document.getElementById('srcFile').click()">
+          📎 点击上传图片
+          <input type="file" id="srcFile" accept="image/*" style="display:none" onchange="previewUpload(this)">
+        </div>
+        <img id="uploadPreview" style="display:none;width:100%;margin-top:8px;border-radius:8px;border:1px solid #e8e8e8">
+      </div>
+      <div class="field" id="urlField" style="display:none">
+        <input type="text" id="srcUrl" placeholder="https://...">
+      </div>
+      <div class="field">
+        <label>编辑描述</label>
+        <textarea id="editPrompt" rows="4" placeholder="例：把背景改成星空，保持主体不变"></textarea>
+      </div>
+      <button class="btn-primary" id="editBtn" onclick="doEdit()">✏️ 开始编辑</button>
+    </div>
+    <div class="split-right">
+      <div class="result-label">编辑结果</div>
+      <div id="result">
+        <div class="result-placeholder">
+          <span style="font-size:40px">✏️</span>
+          <span>编辑结果将在这里显示</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="/static/app.js"></script>
+  <script>
+    let uploadedPath = '';
+
+    // 从 URL 参数读取来源图片
+    const params = new URLSearchParams(location.search);
+    if (params.get('src')) {
+      document.getElementById('srcType').value = 'url';
+      document.getElementById('srcUrl').value = params.get('src');
+      toggleSrc();
+    }
+
+    function toggleSrc() {
+      const t = document.getElementById('srcType').value;
+      document.getElementById('uploadField').style.display = t === 'upload' ? '' : 'none';
+      document.getElementById('urlField').style.display = t === 'url' ? '' : 'none';
+    }
+
+    async function previewUpload(input) {
+      if (!input.files[0]) return;
+      const form = new FormData();
+      form.append('file', input.files[0]);
+      const res = await api('POST', '/api/upload', form);
+      if (res.success) {
+        uploadedPath = res.data.path;
+        const prev = document.getElementById('uploadPreview');
+        prev.src = URL.createObjectURL(input.files[0]);
+        prev.style.display = 'block';
+      }
+    }
+
+    async function doEdit() {
+      const srcType = document.getElementById('srcType').value;
+      const source = srcType === 'upload' ? uploadedPath : document.getElementById('srcUrl').value.trim();
+      const prompt = document.getElementById('editPrompt').value.trim();
+      if (!source) return alert('请提供原图');
+      if (!prompt) return alert('请输入编辑描述');
+      const btn = document.getElementById('editBtn');
+      btn.disabled = true;
+      const result = document.getElementById('result');
+      showLoading(result, '编辑中，约需 20-40 秒...');
+      const res = await api('POST', '/api/edit', { source, prompt });
+      btn.disabled = false;
+      if (!res.success) { showError(result, res.error); return; }
+      const fn = res.data.filename;
+      result.innerHTML = `
+        <img class="result-image" src="/output/${fn}" alt="编辑结果">
+        <div class="btn-row">
+          <button class="btn-secondary" onclick="downloadImage('/output/${fn}', '${fn}')">⬇️ 下载结果</button>
+          <button class="btn-secondary" onclick="location.reload()">🔄 再次编辑</button>
+        </div>`;
+    }
+  </script>
+</body>
+</html>

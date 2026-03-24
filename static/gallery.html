@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>本地图库 · Image Agent</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <nav class="navbar">
+    <a href="/" class="navbar-brand">🖼 Image Agent</a>
+    <span class="navbar-sub">📁 本地图库</span>
+  </nav>
+  <div class="container">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:24px;">
+      <input type="text" id="searchQ" placeholder="搜索图片内容..." style="flex:1;border:1px solid #e0e0e0;border-radius:8px;padding:9px 12px;font-size:14px;" onkeydown="if(event.key==='Enter')searchLocal()">
+      <button class="btn-primary" style="width:auto;padding:9px 20px;" onclick="searchLocal()">搜索</button>
+      <button class="btn-secondary" style="padding:9px 16px;flex:none;" onclick="loadGallery()">全部</button>
+    </div>
+    <div id="gallery">
+      <div class="result-placeholder"><div class="spinner"></div><span>加载中...</span></div>
+    </div>
+  </div>
+  <script src="/static/app.js"></script>
+  <script>
+    async function loadGallery() {
+      const res = await api('GET', '/api/gallery');
+      const el = document.getElementById('gallery');
+      if (!res.success || !res.data.length) {
+        el.innerHTML = '<div class="result-placeholder"><span style="font-size:40px">📭</span><span>图库是空的，去生成或下载一些图片吧</span></div>';
+        return;
+      }
+      el.innerHTML = `<div class="image-grid">${res.data.map(i => `
+        <div class="image-item">
+          <img src="${i.url}" alt="${i.filename}" loading="lazy">
+          <div class="image-item-info">
+            <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:4px">${i.filename}</div>
+            <div style="color:#bbb;margin-bottom:4px">${i.size_kb} KB</div>
+            <button class="btn-secondary" style="width:100%;padding:4px 8px;font-size:11px" onclick="downloadImage('${i.url}','${i.filename}')">⬇️ 下载</button>
+          </div>
+        </div>`).join('')}</div>`;
+    }
+
+    async function searchLocal() {
+      const q = document.getElementById('searchQ').value.trim();
+      if (!q) return loadGallery();
+      const el = document.getElementById('gallery');
+      showLoading(el, '搜索中...');
+      const res = await api('POST', '/api/search/local', { query: q });
+      if (!res.success || !res.data.length) {
+        el.innerHTML = '<div class="result-placeholder"><span>没有找到相关图片</span></div>';
+        return;
+      }
+      el.innerHTML = `<div class="image-grid">${res.data.filter(i => !i.error).map(i => `
+        <div class="image-item">
+          <img src="/output/${i.name}" alt="${i.name}" loading="lazy">
+          <div class="image-item-info">
+            <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${i.name}</div>
+            <button class="btn-secondary" style="width:100%;padding:4px 8px;font-size:11px;margin-top:4px" onclick="downloadImage('/output/${i.name}','${i.name}')">⬇️ 下载</button>
+          </div>
+        </div>`).join('')}</div>`;
+    }
+
+    loadGallery();
+  </script>
+</body>
+</html>

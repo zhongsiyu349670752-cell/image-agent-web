@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>搜索图片 · Image Agent</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <nav class="navbar">
+    <a href="/" class="navbar-brand">🖼 Image Agent</a>
+    <span class="navbar-sub">🔍 搜索图片</span>
+  </nav>
+  <div class="split-layout">
+    <div class="split-left">
+      <div class="field">
+        <label>搜索关键词</label>
+        <input type="text" id="query" placeholder="例：sunset landscape, 日落海边" onkeydown="if(event.key==='Enter')search()">
+      </div>
+      <div class="field">
+        <label>上传图片（自动提取关键词）</label>
+        <div class="upload-area" onclick="document.getElementById('imgFile').click()">
+          📎 点击上传图片
+          <input type="file" id="imgFile" accept="image/*" style="display:none" onchange="analyzeImage(this)">
+        </div>
+      </div>
+      <div class="field">
+        <label>搜索范围</label>
+        <select id="scope">
+          <option value="web">网络图片</option>
+          <option value="local">本地图库</option>
+          <option value="both">两者都搜</option>
+        </select>
+      </div>
+      <button class="btn-primary" onclick="search()">🔍 搜索</button>
+    </div>
+    <div class="split-right">
+      <div class="result-label">搜索结果</div>
+      <div id="result">
+        <div class="result-placeholder">
+          <span style="font-size:40px">🔍</span>
+          <span>搜索结果将在这里显示</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="/static/app.js"></script>
+  <script>
+    async function analyzeImage(input) {
+      if (!input.files[0]) return;
+      const label = input.parentElement;
+      label.textContent = '分析中...';
+      const form = new FormData();
+      form.append('file', input.files[0]);
+      const res = await api('POST', '/api/search/image-analyze', form);
+      if (res.success) {
+        document.getElementById('query').value = res.data.keywords;
+        label.textContent = '✅ 已提取关键词';
+      } else {
+        label.textContent = '提取失败，请手动输入';
+      }
+    }
+
+    async function search() {
+      const query = document.getElementById('query').value.trim();
+      if (!query) return alert('请输入搜索关键词');
+      const scope = document.getElementById('scope').value;
+      const result = document.getElementById('result');
+      showLoading(result, '搜索中...');
+      let items = [];
+      if (scope === 'web' || scope === 'both') {
+        const res = await api('POST', '/api/search/web', { query });
+        if (res.success) items = items.concat(res.data.map(i => ({...i, type: 'web'})));
+      }
+      if (scope === 'local' || scope === 'both') {
+        const res = await api('POST', '/api/search/local', { query });
+        if (res.success) items = items.concat(res.data.filter(i => !i.error).map(i => ({url: `/output/${i.name}`, title: i.name, type: 'local'})));
+      }
+      if (!items.length) {
+        result.innerHTML = '<div class="result-placeholder"><span>没有找到相关图片</span></div>';
+        return;
+      }
+      result.innerHTML = `<div class="image-grid">${items.map(i => `
+        <div class="image-item">
+          <img src="${i.thumb || i.url}" alt="${i.title || ''}" onerror="this.style.background='#f0f0f0'">
+          <div class="image-item-info">
+            <div style="margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${i.title || i.url}</div>
+            <button class="btn-secondary" style="width:100%;padding:4px 8px;font-size:11px;" onclick="saveImage('${i.url}')">⬇️ 下载</button>
+          </div>
+        </div>`).join('')}</div>`;
+    }
+
+    async function saveImage(url) {
+      const res = await api('POST', '/api/download', { url });
+      if (res.success) alert(`已保存：${res.data.saved_to}`);
+      else alert('下载失败：' + res.error);
+    }
+  </script>
+</body>
+</html>

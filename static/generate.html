@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>生成图片 · Image Agent</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <nav class="navbar">
+    <a href="/" class="navbar-brand">🖼 Image Agent</a>
+    <span class="navbar-sub">✨ 生成图片</span>
+  </nav>
+  <div class="split-layout">
+    <!-- 左侧操作区 -->
+    <div class="split-left">
+      <div class="field">
+        <label>描述画面内容（支持中文）</label>
+        <textarea id="prompt" rows="5" placeholder="例：一只猫坐在窗边，阳光照进来，写实风格"></textarea>
+      </div>
+      <div class="field">
+        <label>排除内容（可选）</label>
+        <textarea id="negative" rows="2" placeholder="模糊、低质量、变形..."></textarea>
+      </div>
+      <div class="size-row">
+        <div class="field">
+          <label>宽度</label>
+          <select id="width">
+            <option value="512">512</option>
+            <option value="768">768</option>
+            <option value="1024" selected>1024</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>高度</label>
+          <select id="height">
+            <option value="512">512</option>
+            <option value="768">768</option>
+            <option value="1024" selected>1024</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn-primary" id="genBtn" onclick="generate()">✨ 开始生成</button>
+    </div>
+    <!-- 右侧结果区 -->
+    <div class="split-right">
+      <div class="result-label">生成结果</div>
+      <div id="result">
+        <div class="result-placeholder">
+          <span style="font-size:40px">🎨</span>
+          <span>生成的图片将在这里显示</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="/static/app.js"></script>
+  <script>
+    async function generate() {
+      const prompt = document.getElementById('prompt').value.trim();
+      if (!prompt) return alert('请输入图片描述');
+      const btn = document.getElementById('genBtn');
+      btn.disabled = true;
+      const result = document.getElementById('result');
+      showLoading(result, '生成中，约需 20-40 秒...');
+      const res = await api('POST', '/api/generate', {
+        prompt,
+        negative_prompt: document.getElementById('negative').value,
+        width: parseInt(document.getElementById('width').value),
+        height: parseInt(document.getElementById('height').value),
+      });
+      btn.disabled = false;
+      if (!res.success) { showError(result, res.error); return; }
+      const fn = res.data.filename;
+      result.innerHTML = `
+        <img class="result-image" src="/output/${fn}" alt="生成结果">
+        <div class="btn-row">
+          <button class="btn-secondary" onclick="downloadImage('/output/${fn}', '${fn}')">⬇️ 下载图片</button>
+          <button class="btn-secondary" onclick="location.href='/edit?src=/output/${fn}'">✏️ 去编辑</button>
+          <button class="btn-secondary" onclick="generate()">🔄 重新生成</button>
+        </div>`;
+    }
+  </script>
+</body>
+</html>
